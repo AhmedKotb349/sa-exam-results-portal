@@ -1,0 +1,6 @@
+{
+  "name": "postman-runner-newman",
+  "private": true,
+  "description": "Postman's own command-line Collection Runner (Newman), so the 100-iteration run works inside the code editor without the Postman app.",
+  "devDependencies": { "newman": "6.2.1" }
+}

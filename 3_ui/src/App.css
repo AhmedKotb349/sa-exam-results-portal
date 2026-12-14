@@ -1,0 +1,128 @@
+/* Natiga theme system (5 themes). Motif: the exam answer sheet (bubble grid, ink, the result slip). Four themes set on <html data-theme>. */
+:root, [data-theme="ink"] {
+  --bg: #eef2f8; --sheet: #fbfcfe; --card: #ffffff; --tx: #18233a; --mu: #5d6a82; --ink: #15315e; --ink-soft: #9aa6bd;
+  --mark: #1597a3; --accent: #15315e; --on-accent: #ffffff; --bd: #d3dbe8; --hi: #e7edf7; --ok: #0f8a63; --bad: #c0263a; --dot: #c9d3e4;
+}
+[data-theme="graphite"] {
+  --bg: #24272b; --sheet: #2d3136; --card: #2d3136; --tx: #eceef0; --mu: #a4abb3; --ink: #d9e2ec; --ink-soft: #5b626b;
+  --mark: #4fb8c2; --accent: #d9e2ec; --on-accent: #1d2024; --bd: #3a3f45; --hi: #34393f; --ok: #5cc199; --bad: #f08a84; --dot: #2b2f34;
+}
+[data-theme="nile"] {
+  --bg: #f1ede3; --sheet: #fbf9f3; --card: #fffdf8; --tx: #1d2b2b; --mu: #5f6d69; --ink: #0d5c63; --ink-soft: #a7b3ad;
+  --mark: #c27c0e; --accent: #0d5c63; --on-accent: #ffffff; --bd: #dcd4c3; --hi: #ece6d8; --ok: #0d7a55; --bad: #b3352b; --dot: #ddd5c4;
+}
+[data-theme="marker"] {
+  --bg: #f4f4f1; --sheet: #ffffff; --card: #ffffff; --tx: #1b1b22; --mu: #5f5f6b; --ink: #2a2a8a; --ink-soft: #b3b3c2;
+  --mark: #2a2a8a; --accent: #ffd43b; --on-accent: #1b1b22; --bd: #dcdcd4; --hi: #fff4bf; --ok: #127a4a; --bad: #c2252f; --dot: #dedede;
+}
+[data-theme="glass"] {
+  --bg: #eef1f4; --sheet: rgba(255,255,255,.55); --card: rgba(255,255,255,.62); --tx: #1c2a3f; --mu: #5f6b7b; --ink: #15315e; --ink-soft: #b7c1cd;
+  --mark: #1597a3; --accent: #15315e; --on-accent: #ffffff; --bd: rgba(255,255,255,.75); --hi: rgba(21,49,94,.06);
+  --ok: #157f5b; --bad: #b3362f; --dot: transparent; --gold: #c99a2e; color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { color-scheme: light; } [data-theme="graphite"] { color-scheme: dark; }
+body {
+  margin: 0; min-height: 100vh; color: var(--tx); background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.6px); background-size: 22px 22px; /* answer-sheet bubbles */
+  font: 16px/1.6 "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif; font-variant-numeric: tabular-nums;
+}
+header {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+  padding: 10px 24px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--bd);
+}
+header nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--tx); text-decoration: none; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-text b { font-size: 1.2rem; font-weight: 700; color: var(--ink); letter-spacing: .01em; }
+.brand-text b span { font-weight: 600; margin-inline-start: 4px; }
+.brand-text small { color: var(--mu); font-size: .78rem; }
+.theme-pick { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; color: var(--mu); }
+select { font: inherit; font-size: .9rem; color: var(--tx); background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: 5px 8px; }
+a { color: var(--ink); text-underline-offset: 3px; }
+main { margin: 7vh auto; padding: 0 16px; }
+.narrow { max-width: 460px; } .wide { max-width: 1060px; }
+.card { background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 22px; }
+main.card { margin: 7vh auto; }
+main.sheet { position: relative; padding: 30px 28px; border-top: 5px solid var(--ink); box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--ink) 60%, transparent); }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 18px; color: var(--ink); font-weight: 700; }
+h2 { font-size: 1.1rem; margin: 0 0 12px; color: var(--ink); font-weight: 600; }
+label { display: block; margin: 14px 0 6px; font-size: .9rem; font-weight: 500; color: var(--mu); }
+input { width: 100%; padding: 11px 12px; font: inherit; font-size: 1.05rem; letter-spacing: .04em; color: var(--tx); background: var(--sheet); border: 1.5px solid var(--bd); border-radius: 10px; }
+input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent); }
+button, .button { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 9px 15px; font: inherit; font-size: .93rem; font-weight: 600; color: var(--on-accent); background: var(--accent); border: 1.5px solid var(--accent); border-radius: 10px; cursor: pointer; transition: transform .08s ease, filter .15s ease; }
+button:hover, .button:hover { filter: brightness(1.08); } button:active { transform: translateY(1px); }
+.ghost { background: transparent; color: var(--ink); border-color: var(--bd); }
+button:disabled { opacity: .6; cursor: wait; }
+button:focus-visible, select:focus-visible, a:focus-visible, .button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+form button { width: 100%; margin-top: 20px; padding: 12px; font-size: 1rem; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.keybar { max-width: 340px; margin-bottom: 18px; }
+.layout { display: grid; grid-template-columns: 1fr 310px; gap: 18px; align-items: start; }
+@media (max-width: 780px) { .layout { grid-template-columns: 1fr; } header { padding: 10px 14px; } }
+.tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 10px; background: var(--hi); border-radius: 12px; }
+.tabs button { background: transparent; color: var(--mu); border-color: transparent; }
+.tabs button.on { background: var(--card); color: var(--ink); border-color: var(--bd); }
+/* The result slip: the one bold element, a torn-off result ticket. */
+.slip { margin-top: 22px; padding: 16px 18px 18px; background: var(--sheet); border: 1.5px dashed var(--ink-soft); border-radius: 12px; animation: slip .35s ease-out; }
+@keyframes slip { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.slip-top { display: flex; justify-content: space-between; align-items: center; color: var(--mu); font-size: .9rem; }
+.slip-top b { color: var(--tx); font-size: 1rem; }
+.stamp { display: grid; place-items: center; width: 34px; height: 34px; border: 2.5px solid var(--mark); border-radius: 50%; color: var(--mark); font-weight: 700; transform: rotate(-12deg); }
+.result { margin: 8px 0 2px; font-weight: 600; }
+.score { display: flex; align-items: baseline; gap: 8px; }
+.score b { font-size: 3rem; line-height: 1; color: var(--ink); font-weight: 700; }
+.score span { color: var(--mu); }
+.meter { height: 8px; margin-top: 12px; background: var(--hi); border-radius: 99px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--mark); border-radius: inherit; }
+.error { color: var(--bad); font-weight: 500; } .ok { color: var(--ok); font-weight: 600; } .muted { color: var(--mu); font-size: .85rem; }
+.msg { margin: 14px 0 0; padding: 10px 12px; background: var(--hi); border-inline-start: 4px solid var(--ink); border-radius: 8px; min-height: 44px; white-space: pre-wrap; }
+aside.card { border-top: 5px solid var(--mark); }
+dl { margin: 0; } dt { font-size: .8rem; color: var(--mu); margin-top: 10px; } dd { margin: 0; font-weight: 500; }
+dd.ok::before, dd.error::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
+.logo { flex: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Depth for every theme: layered shadow and a top highlight, so panels read as stacked sheets. */
+.card { box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 1px 2px rgba(16,24,40,.06), 0 12px 32px -18px rgba(16,24,40,.35); }
+button:not(.ghost), .button { box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--ink) 70%, transparent); }
+.tabs button { box-shadow: none; }
+.logo { display: block; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(21,49,94,.25)); }
+
+/* Glass: frosted panels over a light backdrop of the logo colours, so the blur is actually visible. */
+[data-theme="glass"] body { background: #e9eef4; background-image: none; }
+[data-theme="glass"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background:
+    radial-gradient(28% 34% at 12% 18%, rgba(21,151,163,.55), transparent 72%),
+    radial-gradient(26% 32% at 88% 14%, rgba(21,49,94,.40), transparent 72%),
+    radial-gradient(30% 36% at 80% 90%, rgba(214,161,46,.50), transparent 72%),
+    radial-gradient(24% 30% at 18% 88%, rgba(21,49,94,.28), transparent 72%);
+}
+[data-theme="glass"] body::after { /* the logo's orbit ring, huge and faint, behind the panels */
+  content: ""; position: fixed; z-index: -1; pointer-events: none; left: 50%; top: 52%; width: 125vmax; height: 46vmax;
+  transform: translate(-50%, -50%) rotate(-14deg); border-radius: 50%; border: 3.5vmax solid rgba(21,151,163,.20); filter: blur(1px);
+}
+[data-theme="glass"] .card, [data-theme="glass"] header, [data-theme="glass"] .tabs {
+  background: linear-gradient(135deg, rgba(255,255,255,.66), rgba(255,255,255,.28) 48%, rgba(255,255,255,.42));
+  -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255,255,255,.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.28), 0 1px 2px rgba(21,49,94,.06), 0 24px 54px -22px rgba(21,49,94,.45);
+}
+[data-theme="glass"] header { border-width: 0 0 1px; border-bottom-color: rgba(255,255,255,.8); border-radius: 0; }
+[data-theme="glass"] main.sheet { border-top: 1px solid rgba(255,255,255,.9); }
+[data-theme="glass"] aside.card { border-top: 1px solid rgba(255,255,255,.9); }
+[data-theme="glass"] .slip { background: rgba(255,255,255,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1.5px dashed rgba(21,49,94,.28); box-shadow: inset 0 1px 0 rgba(255,255,255,.9); }
+[data-theme="glass"] input, [data-theme="glass"] select { background: rgba(255,255,255,.6); border: 1px solid rgba(21,49,94,.16); box-shadow: inset 0 1px 2px rgba(21,49,94,.08); }
+[data-theme="glass"] input:focus { border-color: var(--mark); box-shadow: 0 0 0 3px rgba(21,151,163,.25); }
+[data-theme="glass"] .tabs { padding: 4px; border-radius: 12px; }
+[data-theme="glass"] .tabs button.on { background: rgba(255,255,255,.9); color: var(--ink); border-color: rgba(255,255,255,.9); box-shadow: 0 2px 8px -2px rgba(21,49,94,.25); }
+[data-theme="glass"] button:not(.ghost):not(.on), [data-theme="glass"] .button { box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 22px -10px rgba(21,49,94,.7); }
+[data-theme="glass"] .tabs button:not(.on) { box-shadow: none; }
+[data-theme="glass"] .stamp { border-color: var(--gold); color: var(--gold); }
+[data-theme="glass"] .meter { background: rgba(21,49,94,.1); } [data-theme="glass"] .meter i { background: var(--mark); }
+[data-theme="glass"] .msg { background: rgba(255,255,255,.6); border-inline-start-color: var(--mark); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="glass"] .card, [data-theme="glass"] header { background: #f7f9fb; }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "exam-results",
+  "version": "2.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/app.mjs",
+    "test": "node --test",
+    "measure": "node measure.mjs",
+    "web": "npm --prefix ../3_ui run dev",
+    "test:web": "npm --prefix ../3_ui test",
+    "check": "node tools/checks.mjs"
+  }
+}
