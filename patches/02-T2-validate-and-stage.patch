@@ -1,0 +1,79 @@
+diff --git a/src/import/index.mjs b/src/import/index.mjs
+index 73a5b40..a7b374d 100644
+--- a/src/import/index.mjs
++++ b/src/import/index.mjs
+@@ -1,16 +1,24 @@
+-// import/index.mjs: the import pipeline. In this step: read -> parse -> stage -> swap into memory.
+-// There are no checks yet: tactic T2 adds validate and compare, so a bad file can still go live.
++// import/index.mjs: the import pipeline (scenario D1): read -> parse -> validate -> stage -> compare -> swap.
++// A bad file stops before the swap, so 0 bad results are ever published.
+ import { goodCsv, badCsv } from '../fakes/fakeSheet.mjs';
+ import { swap } from '../results/store.mjs';
+ import { parse } from './parse.mjs';
++import { validate } from './validate.mjs';
+ import { stage } from './stage.mjs';
+ 
+ let batchSeq = 0;
+ export async function runImport({ examId = 'exam1', source = 'good', text } = {}) {
+   const t0 = performance.now(), batchId = ++batchSeq;
+   const csv = text ?? (source === 'bad' ? badCsv() : goodCsv());
+-  const { rows } = parse(csv);
+-  const staged = stage(rows);
+-  swap(examId, staged);
+-  return { batchId, examId, ms: Math.round(performance.now() - t0), ok: true, status: 'live', rows: staged.size };
++  const { rows, problems: shape } = parse(csv);
++  const problems = [...shape, ...validate(rows)];
++  let result;
++  if (problems.length) {
++    result = { ok: false, status: 'rejected', problemCount: problems.length, problems: problems.slice(0, 10) };
++  } else {
++    const staged = stage(rows);
++    if (staged.size !== rows.length) result = { ok: false, status: 'rejected', problemCount: 1, problems: ['counts differ after staging'] };
++    else { swap(examId, staged); result = { ok: true, status: 'live', rows: staged.size }; }
++  }
++  return { batchId, examId, ms: Math.round(performance.now() - t0), ...result };
+ }
+diff --git a/src/import/validate.mjs b/src/import/validate.mjs
+new file mode 100644
+index 0000000..7b72b3c
+--- /dev/null
++++ b/src/import/validate.mjs
+@@ -0,0 +1,14 @@
++// validate.mjs: filter 2 (tactic: sanity checking, scenario D1). Looks at the values, not only the shape.
++export function validate(rows) {
++  const problems = [], seen = new Set();
++  if (rows.length === 0) problems.push('file has no rows');
++  for (const r of rows) {
++    if (!Number.isInteger(r.seat) || r.seat <= 0) problems.push(`line ${r.line}: bad seat number`);
++    if (seen.has(r.seat)) problems.push(`line ${r.line}: duplicate seat ${r.seat}`);
++    seen.add(r.seat);
++    if (!/^\d{14}$/.test(r.nid)) problems.push(`line ${r.line}: national ID must be 14 digits`);
++    if (!(r.total >= 0 && r.total <= 400)) problems.push(`line ${r.line}: total must be 0 to 400`);
++    if (!r.name) problems.push(`line ${r.line}: name is empty`);
++  }
++  return problems;
++}
+diff --git a/tests/import.test.mjs b/tests/import.test.mjs
+new file mode 100644
+index 0000000..f503dd5
+--- /dev/null
++++ b/tests/import.test.mjs
+@@ -0,0 +1,18 @@
++// import.test.mjs (added by T2): the checks in the import pipeline.
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { parse } from '../src/import/parse.mjs';
++import { validate } from '../src/import/validate.mjs';
++import { goodCsv, badCsv } from '../src/fakes/fakeSheet.mjs';
++
++test('good file has no problems', () => {
++  const { rows, problems } = parse(goodCsv());
++  assert.equal(problems.length + validate(rows).length, 0);
++});
++test('bad file is caught: wrong total, short ID, duplicate seat', () => {
++  const { rows, problems } = parse(badCsv());
++  const all = [...problems, ...validate(rows)].join(' | ');
++  assert.match(all, /total must be 0 to 400/);
++  assert.match(all, /national ID must be 14 digits/);
++  assert.match(all, /duplicate seat/);
++});

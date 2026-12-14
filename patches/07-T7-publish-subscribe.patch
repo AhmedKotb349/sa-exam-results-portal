@@ -1,0 +1,74 @@
+diff --git a/src/app.mjs b/src/app.mjs
+index fd3e64a..c1350a3 100644
+--- a/src/app.mjs
++++ b/src/app.mjs
+@@ -1,4 +1,4 @@
+-// app.mjs: the routes. The fake database is reached through its adapter (T6).
++// app.mjs: the routes. Only wiring: rate limit -> lookup, import pipeline, health, break-it switches.
+ import http from 'node:http';
+ import { pathToFileURL } from 'node:url';
+ import { lookup } from './results/lookup.mjs';
+@@ -6,9 +6,13 @@ import { rollback, size, exams } from './results/store.mjs';
+ import { allow, recordWrong, resetAll } from './security/rateLimit.mjs';
+ import { looksLikeId } from './security/checkId.mjs';
+ import { runImport } from './import/index.mjs';
++import { subscribe } from './events/bus.mjs';
+ import { ping, setDown } from './adapters/dbAdapter.mjs';
+ 
+ const ADMIN_KEY = process.env.ADMIN_KEY || 'demo-admin'; // demo only: send it as header x-admin-key
++const state = { lastImport: null };
++subscribe('import-finished', (e) => { state.lastImport = e; console.log('[audit] import-finished', JSON.stringify(e)); });
++
+ const rssMB = () => Math.round(process.memoryUsage().rss / 1048576); // test harness only: memory in MB
+ const send = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+ const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => ok(s)); });
+@@ -27,7 +31,7 @@ export function createApp() {
+       return send(res, 200, r);
+     }
+     if (u.pathname === '/admin/health') {
+-      return send(res, 200, { ok: true, version: 'in-progress', db: ping(), results: Object.fromEntries(exams().map((e) => [e, size(e)])), rssMB: rssMB() });
++      return send(res, 200, { ok: true, version: 'with-tactics', db: ping(), results: Object.fromEntries(exams().map((e) => [e, size(e)])), lastImport: state.lastImport, rssMB: rssMB() });
+     }
+     if (u.pathname.startsWith('/admin/')) {
+       if (req.headers['x-admin-key'] !== ADMIN_KEY) return send(res, 401, { error: 'admin key needed' });
+@@ -50,5 +54,5 @@ export function createApp() {
+ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+   await runImport({ examId: 'exam1', source: 'good' }); // load the night-before file at start
+   const port = Number(process.env.PORT || 3000);
+-  createApp().listen(port, () => console.log(`exam-results on http://localhost:${port}`));
++  createApp().listen(port, () => console.log(`exam-results v1 on http://localhost:${port}`));
+ }
+diff --git a/src/events/bus.mjs b/src/events/bus.mjs
+new file mode 100644
+index 0000000..46419e7
+--- /dev/null
++++ b/src/events/bus.mjs
+@@ -0,0 +1,5 @@
++// bus.mjs: a tiny in-process event bus (publish-subscribe view). No broker, no cloud.
++import { EventEmitter } from 'node:events';
++const bus = new EventEmitter();
++export const publish = (topic, data) => bus.emit(topic, data);
++export const subscribe = (topic, fn) => bus.on(topic, fn);
+diff --git a/src/import/index.mjs b/src/import/index.mjs
+index 4259d0b..0d53dcd 100644
+--- a/src/import/index.mjs
++++ b/src/import/index.mjs
+@@ -1,7 +1,8 @@
+-// import/index.mjs: the import pipeline (scenario D1): read -> parse -> validate -> stage -> compare -> swap.
++// import/index.mjs: the import pipeline (scenario D1): read -> parse -> validate -> stage -> compare -> swap -> notify.
+ // A bad file stops before the swap, so 0 bad results are ever published.
+ import { readRows } from '../adapters/sheetAdapter.mjs';
+ import { swap } from '../results/store.mjs';
++import { publish } from '../events/bus.mjs';
+ import { parse } from './parse.mjs';
+ import { validate } from './validate.mjs';
+ import { stage } from './stage.mjs';
+@@ -20,5 +21,7 @@ export async function runImport({ examId = 'exam1', source = 'good', text } = {}
+     if (staged.size !== rows.length) result = { ok: false, status: 'rejected', problemCount: 1, problems: ['counts differ after staging'] };
+     else { swap(examId, staged); result = { ok: true, status: 'live', rows: staged.size }; }
+   }
+-  return { batchId, examId, ms: Math.round(performance.now() - t0), ...result };
++  result = { batchId, examId, ms: Math.round(performance.now() - t0), ...result };
++  publish('import-finished', { batchId, examId, status: result.status, rows: result.rows ?? 0 });
++  return result;
+ }

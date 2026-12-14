@@ -1,0 +1,48 @@
+diff --git a/src/results/store.mjs b/src/results/store.mjs
+index 970d9cd..5cc0ce7 100644
+--- a/src/results/store.mjs
++++ b/src/results/store.mjs
+@@ -1,12 +1,18 @@
+ // store.mjs: all results live here, in memory (tactic T1: maintain multiple copies of data, scenarios P1 and A1).
+-// One Map for one exam. T3 adds the previous copy for rollback; T5 makes the exam id part of the key.
++// swap() keeps the previous copy so rollback() is a pointer swap (tactic T3, scenario D1).
++// One Map for one exam. T5 makes the exam id part of the key.
+ import { createHash } from 'node:crypto';
+ 
+ export const hashNid = (nid) => createHash('sha256').update(String(nid)).digest('hex'); // we never keep the plain ID
+-let current = new Map(); // seat -> record
++let current = new Map();  // seat -> record
++let previous = null;      // the copy before the last swap
+ 
+-export function swap(_examId, staged) { current = staged; }
+-export const rollback = () => false; // no previous copy yet (T3)
++export function swap(_examId, staged) { previous = current.size ? current : null; current = staged; }
++export function rollback() {
++  if (!previous) return false;
++  current = previous; previous = null;
++  return true;
++}
+ export const get = (_examId, seat) => current.get(seat) ?? null;
+ export const size = () => current.size;
+ export const exams = () => (current.size ? ['exam1'] : []);
+diff --git a/tests/store.test.mjs b/tests/store.test.mjs
+new file mode 100644
+index 0000000..1aa4de8
+--- /dev/null
++++ b/tests/store.test.mjs
+@@ -0,0 +1,15 @@
++// store.test.mjs (added by T3): swap keeps one previous copy and rollback restores it.
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { stage } from '../src/import/stage.mjs';
++import { swap, rollback, get, size } from '../src/results/store.mjs';
++
++test('swap keeps the previous copy and rollback restores it', () => {
++  swap('t', stage([{ seat: 1, nid: '29900000000001', name: 'A', total: 300 }]));
++  swap('t', stage([{ seat: 1, nid: '29900000000001', name: 'B', total: 310 }, { seat: 2, nid: '29900000000002', name: 'C', total: 320 }]));
++  assert.equal(size('t'), 2);
++  assert.equal(rollback('t'), true);
++  assert.equal(size('t'), 1);
++  assert.equal(get('t', 1).name, 'A');
++  assert.equal(rollback('t'), false); // only one previous copy is kept
++});

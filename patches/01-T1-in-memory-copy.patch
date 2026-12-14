@@ -1,0 +1,150 @@
+diff --git a/src/app.mjs b/src/app.mjs
+index e5d30cf..df88c7f 100644
+--- a/src/app.mjs
++++ b/src/app.mjs
+@@ -1,9 +1,8 @@
+-// app.mjs: the routes of the system exactly as the case study describes it.
+-// A student asks for a result with a seat number and a national ID; the exam office imports the results file.
+-// Nothing here protects against load, outages, bad files or attacks: those come later, as tactics.
++// app.mjs: the routes. In this step results come from memory and the file is loaded at start (T1).
+ import http from 'node:http';
+ import { pathToFileURL } from 'node:url';
+ import { lookup } from './results/lookup.mjs';
++import { rollback, size, exams } from './results/store.mjs';
+ import { runImport } from './import/index.mjs';
+ import { isDown, setDown } from './fakes/fakeDb.mjs';
+ 
+@@ -19,25 +18,30 @@ export function createApp() {
+ 
+     if (u.pathname === '/result' && req.method === 'GET') {
+       const seat = Number(u.searchParams.get('seat')), nid = u.searchParams.get('nid');
+-      try {
+-        const r = await lookup(exam, seat, nid);
+-        if (!r) return send(res, 404, { error: 'not found' });
+-        return send(res, 200, r);
+-      } catch { return send(res, 503, { error: 'try again' }); } // the database failed
++      const r = Number.isInteger(seat) ? lookup(exam, seat, nid) : null;
++      if (!r) return send(res, 404, { error: 'not found' }); // same answer for wrong seat and wrong ID
++      return send(res, 200, r);
+     }
+     if (u.pathname === '/admin/import' && req.method === 'POST') {
+       const body = await readBody(req);
+       const r = await runImport({ examId: exam, source: u.searchParams.get('file') || 'good', text: body || undefined });
+-      return send(res, 200, r);
++      return send(res, r.ok ? 200 : 422, r);
++    }
++    if (u.pathname === '/admin/rollback' && req.method === 'POST') {
++      const ok = rollback(exam);
++      return send(res, ok ? 200 : 409, { rolledBack: ok, exam });
+     }
+     // test harness, not part of the system: health and the fake-database switch
+-    if (u.pathname === '/admin/health') return send(res, 200, { ok: true, version: 'without-tactics', db: dbState(), results: {}, rssMB: rssMB() });
++    if (u.pathname === '/admin/health') {
++      return send(res, 200, { ok: true, version: 'in-progress', db: dbState(), results: Object.fromEntries(exams().map((e) => [e, size(e)])), rssMB: rssMB() });
++    }
+     if (u.pathname === '/admin/db' && req.method === 'POST') { setDown(u.searchParams.get('down') === '1'); return send(res, 200, { db: dbState() }); }
+     send(res, 404, { error: 'no route' });
+   });
+ }
+ 
+ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
++  await runImport({ examId: 'exam1', source: 'good' }); // load the night-before file at start
+   const port = Number(process.env.PORT || 3000);
+-  createApp().listen(port, () => console.log(`exam-results (without tactics) on http://localhost:${port}`));
++  createApp().listen(port, () => console.log(`exam-results on http://localhost:${port}`));
+ }
+diff --git a/src/fakes/fakeDb.mjs b/src/fakes/fakeDb.mjs
+index 59ccb5f..f39ca85 100644
+--- a/src/fakes/fakeDb.mjs
++++ b/src/fakes/fakeDb.mjs
+@@ -1,6 +1,6 @@
+ // fakeDb.mjs: pretends to be the results database (modeled on the starter fakeBank.mjs).
+ // Slow (50-450 ms), fails 10% of the time, and is down when you say so.
+-// In the system without tactics every lookup asks it, and the import writes into it.
++// Lookups do not call it any more (scenario A1); only the health route checks its switch.
+ import { COUNT, studentAt } from './seed.mjs';
+ const rows = new Map();
+ for (let i = 0; i < COUNT; i++) { const s = studentAt(i); rows.set(s.seat, s); }
+@@ -8,7 +8,6 @@ const FAIL_RATE = Number(process.env.DB_FAIL_RATE ?? 0.1); // tests set DB_FAIL_
+ let down = false;
+ export const setDown = (v) => { down = v; };
+ export const isDown = () => down;
+-export function writeRows(list) { for (const r of list) rows.set(r.seat, r); } // the import writes here
+ export async function findBySeat(seat) {
+   await new Promise((r) => setTimeout(r, 50 + Math.random() * 400));
+   if (down || Math.random() < FAIL_RATE) throw new Error('database unavailable');
+diff --git a/src/import/index.mjs b/src/import/index.mjs
+index 22f1e9f..73a5b40 100644
+--- a/src/import/index.mjs
++++ b/src/import/index.mjs
+@@ -1,13 +1,16 @@
+-// import/index.mjs (as in the case study): the exam office's file goes into the database. Nothing checks it.
++// import/index.mjs: the import pipeline. In this step: read -> parse -> stage -> swap into memory.
++// There are no checks yet: tactic T2 adds validate and compare, so a bad file can still go live.
+ import { goodCsv, badCsv } from '../fakes/fakeSheet.mjs';
+-import { writeRows } from '../fakes/fakeDb.mjs';
++import { swap } from '../results/store.mjs';
+ import { parse } from './parse.mjs';
++import { stage } from './stage.mjs';
+ 
+ let batchSeq = 0;
+ export async function runImport({ examId = 'exam1', source = 'good', text } = {}) {
+   const t0 = performance.now(), batchId = ++batchSeq;
+   const csv = text ?? (source === 'bad' ? badCsv() : goodCsv());
+   const { rows } = parse(csv);
+-  writeRows(rows.map(({ line, ...r }) => r)); // straight into the live database
+-  return { batchId, examId, ms: Math.round(performance.now() - t0), ok: true, status: 'live', rows: rows.length };
++  const staged = stage(rows);
++  swap(examId, staged);
++  return { batchId, examId, ms: Math.round(performance.now() - t0), ok: true, status: 'live', rows: staged.size };
+ }
+diff --git a/src/import/stage.mjs b/src/import/stage.mjs
+new file mode 100644
+index 0000000..750ff99
+--- /dev/null
++++ b/src/import/stage.mjs
+@@ -0,0 +1,7 @@
++// stage.mjs: filter 3. Build the NEW map on the side. Live data is not touched until swap().
++import { hashNid } from '../results/store.mjs';
++export function stage(rows) {
++  const staged = new Map();
++  for (const r of rows) staged.set(r.seat, { seat: r.seat, nidHash: hashNid(r.nid), name: r.name, total: r.total });
++  return staged;
++}
+diff --git a/src/results/lookup.mjs b/src/results/lookup.mjs
+index 6422950..2db52db 100644
+--- a/src/results/lookup.mjs
++++ b/src/results/lookup.mjs
+@@ -1,8 +1,8 @@
+-// lookup.mjs (as in the case study): every lookup asks the database.
+-import { findBySeat } from '../fakes/fakeDb.mjs';
+-
+-export async function lookup(_examId, seat, nid) {
+-  const r = await findBySeat(seat);
+-  if (!r || r.nid !== String(nid)) return null; // no such seat, or the ID does not match
++// lookup.mjs: one lookup = one map read. Returns only name and total, or null.
++// null covers "no such seat" and "wrong ID", so the caller gives the same answer for both.
++import { get, hashNid } from './store.mjs';
++export function lookup(examId, seat, nid) {
++  const r = get(examId, seat);
++  if (!r || r.nidHash !== hashNid(nid)) return null;
+   return { seat: r.seat, name: r.name, total: r.total };
+ }
+diff --git a/src/results/store.mjs b/src/results/store.mjs
+new file mode 100644
+index 0000000..970d9cd
+--- /dev/null
++++ b/src/results/store.mjs
+@@ -0,0 +1,12 @@
++// store.mjs: all results live here, in memory (tactic T1: maintain multiple copies of data, scenarios P1 and A1).
++// One Map for one exam. T3 adds the previous copy for rollback; T5 makes the exam id part of the key.
++import { createHash } from 'node:crypto';
++
++export const hashNid = (nid) => createHash('sha256').update(String(nid)).digest('hex'); // we never keep the plain ID
++let current = new Map(); // seat -> record
++
++export function swap(_examId, staged) { current = staged; }
++export const rollback = () => false; // no previous copy yet (T3)
++export const get = (_examId, seat) => current.get(seat) ?? null;
++export const size = () => current.size;
++export const exams = () => (current.size ? ['exam1'] : []);

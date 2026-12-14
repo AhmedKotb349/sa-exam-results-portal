@@ -1,0 +1,108 @@
+diff --git a/src/adapters/dbAdapter.mjs b/src/adapters/dbAdapter.mjs
+new file mode 100644
+index 0000000..fe818dc
+--- /dev/null
++++ b/src/adapters/dbAdapter.mjs
+@@ -0,0 +1,4 @@
++// dbAdapter.mjs: the only door to the results database. Swap the fake for the real one here.
++import { findBySeat, isDown, setDown } from './fakeDb.mjs';
++export { findBySeat, setDown };
++export const ping = () => (isDown() ? 'down' : 'up');
+diff --git a/src/fakes/fakeDb.mjs b/src/adapters/fakeDb.mjs
+similarity index 100%
+rename from src/fakes/fakeDb.mjs
+rename to src/adapters/fakeDb.mjs
+diff --git a/src/fakes/fakeSheet.mjs b/src/adapters/fakeSheet.mjs
+similarity index 100%
+rename from src/fakes/fakeSheet.mjs
+rename to src/adapters/fakeSheet.mjs
+diff --git a/src/fakes/seed.mjs b/src/adapters/seed.mjs
+similarity index 100%
+rename from src/fakes/seed.mjs
+rename to src/adapters/seed.mjs
+diff --git a/src/adapters/sheetAdapter.mjs b/src/adapters/sheetAdapter.mjs
+new file mode 100644
+index 0000000..91a3b70
+--- /dev/null
++++ b/src/adapters/sheetAdapter.mjs
+@@ -0,0 +1,3 @@
++// sheetAdapter.mjs: the only door to the spreadsheet source. Swap the fake for a real file read here.
++import { goodCsv, badCsv } from './fakeSheet.mjs';
++export async function readRows(source = 'good') { return source === 'bad' ? badCsv() : goodCsv(); }
+diff --git a/src/app.mjs b/src/app.mjs
+index df814c8..fd3e64a 100644
+--- a/src/app.mjs
++++ b/src/app.mjs
+@@ -1,4 +1,4 @@
+-// app.mjs: the routes. Security added in this step (T4): rate limit, ID format check, admin key.
++// app.mjs: the routes. The fake database is reached through its adapter (T6).
+ import http from 'node:http';
+ import { pathToFileURL } from 'node:url';
+ import { lookup } from './results/lookup.mjs';
+@@ -6,13 +6,12 @@ import { rollback, size, exams } from './results/store.mjs';
+ import { allow, recordWrong, resetAll } from './security/rateLimit.mjs';
+ import { looksLikeId } from './security/checkId.mjs';
+ import { runImport } from './import/index.mjs';
+-import { isDown, setDown } from './fakes/fakeDb.mjs';
++import { ping, setDown } from './adapters/dbAdapter.mjs';
+ 
+ const ADMIN_KEY = process.env.ADMIN_KEY || 'demo-admin'; // demo only: send it as header x-admin-key
+ const rssMB = () => Math.round(process.memoryUsage().rss / 1048576); // test harness only: memory in MB
+ const send = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+ const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => ok(s)); });
+-const dbState = () => (isDown() ? 'down' : 'up'); // test harness only
+ 
+ export function createApp() {
+   return http.createServer(async (req, res) => {
+@@ -28,7 +27,7 @@ export function createApp() {
+       return send(res, 200, r);
+     }
+     if (u.pathname === '/admin/health') {
+-      return send(res, 200, { ok: true, version: 'in-progress', db: dbState(), results: Object.fromEntries(exams().map((e) => [e, size(e)])), rssMB: rssMB() });
++      return send(res, 200, { ok: true, version: 'in-progress', db: ping(), results: Object.fromEntries(exams().map((e) => [e, size(e)])), rssMB: rssMB() });
+     }
+     if (u.pathname.startsWith('/admin/')) {
+       if (req.headers['x-admin-key'] !== ADMIN_KEY) return send(res, 401, { error: 'admin key needed' });
+@@ -41,7 +40,7 @@ export function createApp() {
+         const ok = rollback(exam);
+         return send(res, ok ? 200 : 409, { rolledBack: ok, exam });
+       }
+-      if (u.pathname === '/admin/db' && req.method === 'POST') { setDown(u.searchParams.get('down') === '1'); return send(res, 200, { db: dbState() }); } // test harness
++      if (u.pathname === '/admin/db' && req.method === 'POST') { setDown(u.searchParams.get('down') === '1'); return send(res, 200, { db: ping() }); }
+       if (u.pathname === '/admin/reset-limits' && req.method === 'POST') { resetAll(); return send(res, 200, { reset: true }); }
+     }
+     send(res, 404, { error: 'no route' });
+diff --git a/src/import/index.mjs b/src/import/index.mjs
+index a7b374d..4259d0b 100644
+--- a/src/import/index.mjs
++++ b/src/import/index.mjs
+@@ -1,6 +1,6 @@
+ // import/index.mjs: the import pipeline (scenario D1): read -> parse -> validate -> stage -> compare -> swap.
+ // A bad file stops before the swap, so 0 bad results are ever published.
+-import { goodCsv, badCsv } from '../fakes/fakeSheet.mjs';
++import { readRows } from '../adapters/sheetAdapter.mjs';
+ import { swap } from '../results/store.mjs';
+ import { parse } from './parse.mjs';
+ import { validate } from './validate.mjs';
+@@ -9,7 +9,7 @@ import { stage } from './stage.mjs';
+ let batchSeq = 0;
+ export async function runImport({ examId = 'exam1', source = 'good', text } = {}) {
+   const t0 = performance.now(), batchId = ++batchSeq;
+-  const csv = text ?? (source === 'bad' ? badCsv() : goodCsv());
++  const csv = text ?? await readRows(source);
+   const { rows, problems: shape } = parse(csv);
+   const problems = [...shape, ...validate(rows)];
+   let result;
+diff --git a/tests/import.test.mjs b/tests/import.test.mjs
+index f503dd5..0698c7d 100644
+--- a/tests/import.test.mjs
++++ b/tests/import.test.mjs
+@@ -3,7 +3,7 @@ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import { parse } from '../src/import/parse.mjs';
+ import { validate } from '../src/import/validate.mjs';
+-import { goodCsv, badCsv } from '../src/fakes/fakeSheet.mjs';
++import { goodCsv, badCsv } from '../src/adapters/fakeSheet.mjs';
+ 
+ test('good file has no problems', () => {
+   const { rows, problems } = parse(goodCsv());
